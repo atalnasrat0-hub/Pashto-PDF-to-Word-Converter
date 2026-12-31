@@ -7,7 +7,7 @@ const translations = {
     privacyBadge: "🔒 ستاسو فایلونه په بشپړه توګه خوندي دي — هیڅ شی سرور ته نه ځي",
     heroTitle: "هر ډول پښتو PDF په Word (.docx) بدل کړئ",
     heroSubtitle:
-      "که ستاسو فایل د لیکلو وړ وي یا سکن سوی (عکس)، زموږ وسیله یې په سمه پښتو املا او له ښي خوا څخه چپ خوا ته درته اړوي.",
+      "که ستاسو فایل د لیکلو وړ وي یا سکن سوی (عکس)، زموږ وسیله یې په سمه پښتو املا، دقیق واټن او له ښي خوا څخه چپ خوا ته درته اړوي.",
     dropTitle: "خپل PDF فایل دلته راکش کړئ یا کلیک وکړئ",
     dropHint: "د ډیجیټل او سکن سویو دواړو PDF فایلونو ملاتړ کوي",
     selectFile: "د فایل انتخاب",
@@ -15,6 +15,24 @@ const translations = {
     modeAuto: "په خپله (Auto)",
     modeText: "لیکلی PDF",
     modeOcr: "سکن سوی (OCR)",
+    advSummary: "پرمختللي تنظیمات (د کلمو واټن، کرښي، املا او Word بڼه)",
+    spaceRatioLabel: "د کلمو د واټن حساسیت:",
+    spaceNormal: "نورمال (0.14)",
+    spaceTight: "تنګ Megasoft (0.09)",
+    spaceWide: "پراخ (0.20)",
+    digitsLabel: "د شمېرو بڼه:",
+    digitsNone: "بې له بدلون څخه",
+    digitsPashto: "پښتو شمېري (۰-۹)",
+    digitsWestern: "انګلیسي شمېري (0-9)",
+    styleLabel: "لیکدود:",
+    styleNone: "لیکدود مه بدلوه",
+    styleKandahari: "کندهاری (کي، یې، سو)",
+    styleEastern: "مشرقي (کې، یې، شو)",
+    optJoinLines: "د یوه پرګراف ماتي سوي کرښي سره وتړه",
+    optFixLigatures: "د PDF سرچپه لیګېچري سم کړه (اسالم ← اسلام)",
+    optFixPunctuation: "لیکنښي سمي کړه (؟ ، ؛)",
+    optFixMinistryGlyphs: "د زړو کتابونو کوډونه سم کړه (3/4/5←ې، 6←ډ، 7←ړ، 8←ږ)",
+    optPageBreak: "هر مخ په Word کي پر جلا صفحه پیل کړه",
     feat1Title: "چټک او وړیا",
     feat1Desc: "ټول کار ستاسو په براوزر کي ترسره کیږي، هیڅ حساب یا پیسو ته اړتیا نسته.",
     feat2Title: "د سکن سویو فایلونو OCR",
@@ -65,7 +83,7 @@ const translations = {
     privacyBadge: "🔒 100% private — your files never leave your browser",
     heroTitle: "Convert Any Pashto PDF to Word (.docx)",
     heroSubtitle:
-      "Whether your PDF is digital text or scanned images, it preserves Pashto Unicode characters and proper right-to-left formatting.",
+      "Whether your PDF is digital text or scanned images, it preserves Pashto Unicode, accurate word spacing, and proper RTL formatting.",
     dropTitle: "Drag & drop your PDF here, or click to browse",
     dropHint: "Supports both digital text PDFs and scanned image PDFs",
     selectFile: "Select File",
@@ -73,6 +91,24 @@ const translations = {
     modeAuto: "Auto",
     modeText: "Digital PDF",
     modeOcr: "Scanned (OCR)",
+    advSummary: "Advanced settings (word spacing, line joining, grammar & Word layout)",
+    spaceRatioLabel: "Word spacing sensitivity:",
+    spaceNormal: "Normal (0.14)",
+    spaceTight: "Tight Megasoft (0.09)",
+    spaceWide: "Wide (0.20)",
+    digitsLabel: "Digit format:",
+    digitsNone: "Keep as-is",
+    digitsPashto: "Pashto digits (۰-۹)",
+    digitsWestern: "Western digits (0-9)",
+    styleLabel: "Dialect / orthography:",
+    styleNone: "Do not convert style",
+    styleKandahari: "Kandahari (کي، یې، سو)",
+    styleEastern: "Eastern (کې، یې، شو)",
+    optJoinLines: "Join broken lines inside paragraphs",
+    optFixLigatures: "Fix reversed PDF ligatures (اسالم ← اسلام)",
+    optFixPunctuation: "Normalize Pashto punctuation (؟ ، ؛)",
+    optFixMinistryGlyphs: "Fix legacy book codes (3/4/5←ې, 6←ډ, 7←ړ, 8←ږ)",
+    optPageBreak: "Start each PDF page on a new Word page",
     feat1Title: "Fast & Free",
     feat1Desc: "Everything runs locally in your browser with no account or fees.",
     feat2Title: "OCR for Scanned PDFs",
@@ -126,14 +162,21 @@ const PRESENTATION_FORMS_RE = /[\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const PAGE_MARKER_RE = /^(?:---|===)?\s*(?:پاڼه|Page)\s+\d+\s*(?:---|===)?$/i;
 const PASHTO_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
 
-// Optional legacy glyph fixes (ported conceptually from PLDA Megasoft/ministry notes).
-// Keep disabled by default for digital PDFs so valid numbers stay intact.
-const LEGACY_GLYPH_MAP = new Map([
-  ["\u0643", "ک"],
-  ["\u0649", "ی"],
-  ["\u06CC", "ی"],
-  ["\u06A9", "ک"],
-]);
+const REVERSED_LIGATURES = [
+  [/اسالم/g, "اسلام"],
+  [/سالم/g, "سلام"],
+  [/کالم/g, "کلام"],
+  [/غالم/g, "غلام"],
+  [/مالمت/g, "ملامت"],
+  [/اعالم/g, "اعلام"],
+  [/انقالب/g, "انقلاب"],
+  [/اخالق/g, "اخلاق"],
+  [/عالمت/g, "علامت"],
+  [/تالش/g, "تلاش"],
+  [/پالن/g, "پلان"],
+  [/اهلل/g, "الله"],
+  [/الاله/g, "لا اله"],
+];
 
 function readStorage(key, fallback) {
   try {
@@ -147,7 +190,7 @@ function writeStorage(key, value) {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // Ignore storage errors in restricted or sandboxed contexts
+    // Ignore storage errors
   }
 }
 
@@ -165,54 +208,96 @@ function toPashtoDigits(str) {
   });
 }
 
-function applyLegacyPashtoGlyphs(text, enableMinistryDigits = false) {
-  let out = text.replace(/[\u0643\u0649\u06CC\u06A9]/g, (ch) => LEGACY_GLYPH_MAP.get(ch) || ch);
-  if (enableMinistryDigits) {
-    // Only apply inside Arabic-script runs to avoid breaking URLs or Latin tokens.
-    out = out.replace(
-      /([\u0600-\u06FF])([345678])(?=[\u0600-\u06FF\s،؛:.!?؟»)\]]|$)/g,
-      (_, before, digit) => {
-        const map = { "3": "ې", "4": "ې", "5": "ې", "6": "ډ", "7": "ړ", "8": "ږ" };
-        return `${before}${map[digit] || digit}`;
-      }
-    );
+function toWesternDigits(str) {
+  return str.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const base = code >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(code - base);
+  });
+}
+
+function fixLegacyMinistryGlyphs(text) {
+  const map = { "3": "ې", "4": "ې", "5": "ې", "6": "ډ", "7": "ړ", "8": "ږ" };
+  return text.replace(
+    /([\u0600-\u06FF])([345678])(?=[\u0600-\u06FF\s،؛:.!?؟»)\]]|$)/g,
+    (_, before, d) => `${before}${map[d] || d}`
+  );
+}
+
+function fixReversedLigatures(text) {
+  let out = text;
+  for (const [re, replacement] of REVERSED_LIGATURES) {
+    out = out.replace(re, replacement);
   }
   return out;
+}
+
+function applyPashtoStyle(text, style) {
+  if (style === "kandahari") {
+    return text
+      .replace(/(^|\s)کې(?=$|\s|[،؛:.!?؟»)\]])/g, "$1کي")
+      .replace(/(^|\s)چې(?=$|\s|[،؛:.!?؟»)\]])/g, "$1چي")
+      .replace(/(^|\s)شو(?=$|\s|[،؛:.!?؟»)\]])/g, "$1سو")
+      .replace(/(^|\s)شوه(?=$|\s|[،؛:.!?؟»)\]])/g, "$1سوه")
+      .replace(/(^|\s)شوی(?=$|\s|[،؛:.!?؟»)\]])/g, "$1سوی")
+      .replace(/(^|\s)شوي(?=$|\s|[،؛:.!?؟»)\]])/g, "$1سوي");
+  }
+  if (style === "eastern") {
+    return text
+      .replace(/(^|\s)کي(?=$|\s|[،؛:.!?؟»)\]])/g, "$1کې")
+      .replace(/(^|\s)چي(?=$|\s|[،؛:.!?؟»)\]])/g, "$1چې")
+      .replace(/(^|\s)سو(?=$|\s|[،؛:.!?؟»)\]])/g, "$1شو")
+      .replace(/(^|\s)سوه(?=$|\s|[،؛:.!?؟»)\]])/g, "$1شوه")
+      .replace(/(^|\s)سوی(?=$|\s|[،؛:.!?؟»)\]])/g, "$1شوی")
+      .replace(/(^|\s)سوي(?=$|\s|[،؛:.!?؟»)\]])/g, "$1شوي");
+  }
+  return text;
 }
 
 function normalizePashtoText(text, options = {}) {
   if (!text) return "";
   const {
     digitsMode = "none",
-    fixLegacyGlyphs = false,
-    joinBrokenLines = false,
+    style = "none",
+    fixMinistryGlyphs = false,
+    fixLigatures = true,
+    fixPunctuation = true,
+    joinLines = false,
   } = options;
 
   let out = unshapeArabicForms(text)
     .normalize("NFC")
+    .replace(/\u0643/g, "ک")
     .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "");
 
-  if (fixLegacyGlyphs) {
-    out = applyLegacyPashtoGlyphs(out, true);
+  if (fixMinistryGlyphs) {
+    out = fixLegacyMinistryGlyphs(out);
+  }
+  if (fixLigatures) {
+    out = fixReversedLigatures(out);
   }
 
-  out = out
-    .replace(/[ \t]+/g, " ")
-    .replace(/\s+([،؛:.!?؟»])/g, "$1")
-    .replace(/([«])\s+/g, "$1");
+  out = out.replace(/[ \t]+/g, " ");
 
-  if (joinBrokenLines) {
-    out = out.replace(/([^\n.!?:؟»])\n(?!--- |Page )([^\n])/g, "$1 $2");
+  if (fixPunctuation) {
+    out = out
+      .replace(/\?/g, "؟")
+      .replace(/,(?=[\u0600-\u06FF\s])/g, "،")
+      .replace(/;(?=[\u0600-\u06FF\s])/g, "؛")
+      .replace(/\s+([،؛:.!?؟»)\]])/g, "$1")
+      .replace(/([«(\[])\s+/g, "$1");
   }
+
+  if (joinLines) {
+    out = out.replace(/([^\n.!?:؟»])\n(?!--- |=== |Page )([^\n])/g, "$1 $2");
+  }
+
+  out = applyPashtoStyle(out, style);
 
   if (digitsMode === "pashto") {
     out = toPashtoDigits(out);
   } else if (digitsMode === "western") {
-    out = out.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
-      const code = ch.charCodeAt(0);
-      const base = code >= 0x06F0 ? 0x06F0 : 0x0660;
-      return String(code - base);
-    });
+    out = toWesternDigits(out);
   }
 
   return out.replace(/\n{3,}/g, "\n\n").trim();
@@ -226,7 +311,7 @@ function buildSafeDocxFileName(fileName) {
   return `${base || "pashto-document"}.docx`;
 }
 
-function groupTextItemsIntoLines(items) {
+function groupTextItemsIntoLines(items, spaceRatio = 0.14) {
   if (!Array.isArray(items) || items.length === 0) return "";
 
   const spans = [];
@@ -287,7 +372,9 @@ function groupTextItemsIntoLines(items) {
 
   clusters.sort((a, b) => b.y - a.y);
 
+  const ratio = Number.isFinite(spaceRatio) && spaceRatio > 0 ? spaceRatio : 0.14;
   const lines = [];
+
   for (const cluster of clusters) {
     const itemsInLine = cluster.items;
     const hasRtl = itemsInLine.some((s) => ARABIC_RE.test(s.text));
@@ -318,20 +405,11 @@ function groupTextItemsIntoLines(items) {
 
       const prevEnd = prev.x + prev.width;
       const gap = hasRtl ? Math.max(0, prev.x - (cur.x + cur.width)) : Math.max(0, cur.x - prevEnd);
-      const charCount = Math.max(1, prev.text.length);
-      const avgCharW = prev.width > 0 ? prev.width / charCount : prev.fontSize * 0.4;
-      const spaceThreshold = Math.max(2.5, Math.min(prev.fontSize * 0.25, avgCharW * 0.85));
+      const baseSize = Math.max(prev.fontSize, cur.fontSize, 10);
+      const spaceThreshold = Math.max(1.5, baseSize * ratio);
 
       const isPunct = /^[،؛:.!?؟»)\]]+$/.test(cur.text);
-      const shouldJoinWithoutSpace =
-        isPunct ||
-        (!prev.trailingSpace &&
-          !cur.leadingSpace &&
-          prev.text.length <= 2 &&
-          cur.text.length <= 2 &&
-          gap <= spaceThreshold * 1.4);
-
-      if (shouldJoinWithoutSpace) {
+      if (isPunct) {
         line += cur.text;
       } else if (prev.trailingSpace || cur.leadingSpace || gap > spaceThreshold) {
         line += ` ${cur.text}`;
@@ -342,11 +420,11 @@ function groupTextItemsIntoLines(items) {
       prev = cur;
     }
 
-    const cleaned = normalizePashtoText(line);
+    const cleaned = line.replace(/[ \t]+/g, " ").trim();
     if (cleaned) lines.push(cleaned);
   }
 
-  return normalizePashtoText(lines.join("\n"));
+  return lines.join("\n").trim();
 }
 
 function initApp() {
@@ -377,9 +455,17 @@ function initApp() {
   const extractedText = document.getElementById("extractedText");
   const copyTextBtn = document.getElementById("copyTextBtn");
 
-  if (!langToggle || !themeToggle || !dropZone || !fileInput) {
-    return;
-  }
+  // Advanced setting controls
+  const pdfSpaceRatio = document.getElementById("pdfSpaceRatio");
+  const digitsMode = document.getElementById("digitsMode");
+  const writingStyle = document.getElementById("writingStyle");
+  const optJoinLines = document.getElementById("optJoinLines");
+  const optFixLigatures = document.getElementById("optFixLigatures");
+  const optFixPunctuation = document.getElementById("optFixPunctuation");
+  const optFixMinistryGlyphs = document.getElementById("optFixMinistryGlyphs");
+  const optPageBreak = document.getElementById("optPageBreak");
+
+  if (!langToggle || !themeToggle || !dropZone || !fileInput) return;
 
   let currentLang = readStorage("lekbadal_lang", "ps");
   if (!translations[currentLang]) currentLang = "ps";
@@ -396,6 +482,17 @@ function initApp() {
 
   if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
+  }
+
+  function getNormalizeOptions(allowJoinLines = true) {
+    return {
+      digitsMode: digitsMode ? digitsMode.value : "none",
+      style: writingStyle ? writingStyle.value : "none",
+      fixMinistryGlyphs: Boolean(optFixMinistryGlyphs && optFixMinistryGlyphs.checked),
+      fixLigatures: Boolean(!optFixLigatures || optFixLigatures.checked),
+      fixPunctuation: Boolean(!optFixPunctuation || optFixPunctuation.checked),
+      joinLines: allowJoinLines && Boolean(optJoinLines && optJoinLines.checked),
+    };
   }
 
   function getSelectedMode() {
@@ -578,9 +675,7 @@ function initApp() {
     await page.render({ canvasContext: ctx, viewport }).promise;
     if (cancelRequested) return "";
     const { data } = await worker.recognize(canvas);
-    return normalizePashtoText(data && data.text ? data.text : "", {
-      digitsMode: "pashto",
-    });
+    return normalizePashtoText(data && data.text ? data.text : "", getNormalizeOptions(false));
   }
 
   async function extractAllText(overrideMode = null, isOcrRetry = false) {
@@ -590,6 +685,7 @@ function initApp() {
     const mode = overrideMode || getSelectedMode();
     const totalPages = currentPdfDoc.numPages;
     const token = renderToken;
+    const spaceRatio = pdfSpaceRatio ? parseFloat(pdfSpaceRatio.value) : 0.14;
 
     moveProgressTo(isOcrRetry ? "result" : "preview");
 
@@ -620,7 +716,8 @@ function initApp() {
             t.extractProgress(pageNum, totalPages, "text")
           );
           const content = await page.getTextContent();
-          pageText = groupTextItemsIntoLines(content.items);
+          const rawPage = groupTextItemsIntoLines(content.items, spaceRatio);
+          pageText = normalizePashtoText(rawPage, getNormalizeOptions(true));
           usedMode = "text";
         }
 
@@ -651,9 +748,7 @@ function initApp() {
         return;
       }
 
-      const fullText = normalizePashtoText(outputParts.join("\n\n"), {
-        joinBrokenLines: mode !== "ocr",
-      });
+      const fullText = outputParts.join("\n\n").trim();
       const wordCount = fullText ? fullText.split(/\s+/).length : 0;
 
       if (extractedText) extractedText.value = fullText;
@@ -691,7 +786,10 @@ function initApp() {
 
   async function downloadDocx() {
     const t = translations[currentLang];
-    const rawText = normalizePashtoText(extractedText ? extractedText.value : "");
+    const rawText = normalizePashtoText(
+      extractedText ? extractedText.value : "",
+      { ...getNormalizeOptions(false) }
+    );
 
     if (!rawText) {
       showStatus(t.emptyTextError, true);
@@ -710,6 +808,7 @@ function initApp() {
       const { Document, Packer, Paragraph, TextRun, AlignmentType, PageBreak } = docxLib;
       const lines = rawText.split(/\r?\n/);
       const paragraphs = [];
+      const addPageBreaks = Boolean(!optPageBreak || optPageBreak.checked);
       let seenFirstPage = false;
 
       for (const line of lines) {
@@ -718,7 +817,7 @@ function initApp() {
 
         const isPageMarker = PAGE_MARKER_RE.test(trimmed);
         if (isPageMarker) {
-          if (seenFirstPage) {
+          if (seenFirstPage && addPageBreaks) {
             paragraphs.push(
               new Paragraph({
                 children: [new PageBreak()],
@@ -872,10 +971,9 @@ function initApp() {
     if (!extractedText || !extractedText.value) return;
     try {
       await navigator.clipboard.writeText(extractedText.value);
-      const original = translations[currentLang].copyText;
       copyTextBtn.textContent = translations[currentLang].copiedText;
       setTimeout(() => {
-        copyTextBtn.textContent = translations[currentLang].copyText || original;
+        copyTextBtn.textContent = translations[currentLang].copyText;
       }, 1600);
     } catch {
       extractedText.select();

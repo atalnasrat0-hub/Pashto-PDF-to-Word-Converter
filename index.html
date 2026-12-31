@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>پښتو لیک‌بدل — PDF څخه Word ته</title>
 
-  <!-- Pashto-friendly & clean Latin fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -17,7 +16,6 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Header -->
     <header class="header">
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">
@@ -35,30 +33,26 @@
       </div>
 
       <div class="header-controls">
-        <!-- Language Switcher (Kandahari Pashto / English) -->
         <button id="langToggle" class="control-btn" type="button" aria-label="Switch language">
           <span class="control-icon" aria-hidden="true">🌐</span>
           <span id="langLabel">English</span>
         </button>
 
-        <!-- Light / Dark Theme Toggle -->
         <button id="themeToggle" class="control-btn icon-only" type="button" aria-label="Toggle theme">
           <span id="themeIcon" aria-hidden="true">🌙</span>
         </button>
       </div>
     </header>
 
-    <!-- Main Content -->
     <main class="main-content">
       <section class="hero">
         <span class="badge" data-i18n="privacyBadge">🔒 ستاسو فایلونه په بشپړه توګه خوندي دي — هیڅ شی سرور ته نه ځي</span>
         <h2 class="hero-title" data-i18n="heroTitle">هر ډول پښتو PDF په Word (.docx) بدل کړئ</h2>
         <p class="hero-subtitle" data-i18n="heroSubtitle">
-          که ستاسو فایل د لیکلو وړ وي یا سکن سوی (عکس)، زموږ وسیله یې په سمه پښتو املا او له ښي خوا څخه چپ خوا ته درته اړوي.
+          که ستاسو فایل د لیکلو وړ وي یا سکن سوی (عکس)، زموږ وسیله یې په سمه پښتو املا، دقیق واټن او له ښي خوا څخه چپ خوا ته درته اړوي.
         </p>
       </section>
 
-      <!-- Upload Card -->
       <section class="card upload-card">
         <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-describedby="dropHint">
           <div class="drop-icon" aria-hidden="true">
@@ -74,7 +68,6 @@
           <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />
         </div>
 
-        <!-- Mode Selector (Auto / Digital / OCR) -->
         <div class="options-bar">
           <span class="options-label" data-i18n="modeLabel">د لوستلو طریقه:</span>
           <div class="mode-pills" role="radiogroup" aria-label="PDF extraction mode">
@@ -93,11 +86,67 @@
           </div>
         </div>
 
-        <!-- Status Box -->
+        <!-- Advanced Grammar, Spacing & Line-Joining Settings -->
+        <details class="advanced-panel">
+          <summary data-i18n="advSummary">پرمختللي تنظیمات (د کلمو واټن، کرښي، املا او Word بڼه)</summary>
+          <div class="advanced-grid">
+            <label class="adv-field">
+              <span data-i18n="spaceRatioLabel">د کلمو د واټن حساسیت:</span>
+              <select id="pdfSpaceRatio">
+                <option value="0.14" selected data-i18n="spaceNormal">نورمال (0.14)</option>
+                <option value="0.09" data-i18n="spaceTight">تنګ Megasoft (0.09)</option>
+                <option value="0.20" data-i18n="spaceWide">پراخ (0.20)</option>
+              </select>
+            </label>
+
+            <label class="adv-field">
+              <span data-i18n="digitsLabel">د شمېرو بڼه:</span>
+              <select id="digitsMode">
+                <option value="none" selected data-i18n="digitsNone">بې له بدلون څخه</option>
+                <option value="pashto" data-i18n="digitsPashto">پښتو شمېري (۰-۹)</option>
+                <option value="western" data-i18n="digitsWestern">انګلیسي شمېري (0-9)</option>
+              </select>
+            </label>
+
+            <label class="adv-field">
+              <span data-i18n="styleLabel">لیکدود:</span>
+              <select id="writingStyle">
+                <option value="none" selected data-i18n="styleNone">لیکدود مه بدلوه</option>
+                <option value="kandahari" data-i18n="styleKandahari">کندهاری (کي، یې، سو)</option>
+                <option value="eastern" data-i18n="styleEastern">مشرقي (کې، یې، شو)</option>
+              </select>
+            </label>
+
+            <label class="adv-check">
+              <input type="checkbox" id="optJoinLines" checked />
+              <span data-i18n="optJoinLines">د یوه پرګراف ماتي سوي کرښي سره وتړه</span>
+            </label>
+
+            <label class="adv-check">
+              <input type="checkbox" id="optFixLigatures" checked />
+              <span data-i18n="optFixLigatures">د PDF سرچپه لیګېچري سم کړه (اسالم ← اسلام)</span>
+            </label>
+
+            <label class="adv-check">
+              <input type="checkbox" id="optFixPunctuation" checked />
+              <span data-i18n="optFixPunctuation">لیکنښي سمي کړه (؟ ، ؛)</span>
+            </label>
+
+            <label class="adv-check">
+              <input type="checkbox" id="optFixMinistryGlyphs" />
+              <span data-i18n="optFixMinistryGlyphs">د زړو کتابونو کوډونه سم کړه (3/4/5←ې، 6←ډ، 7←ړ، 8←ږ)</span>
+            </label>
+
+            <label class="adv-check">
+              <input type="checkbox" id="optPageBreak" checked />
+              <span data-i18n="optPageBreak">هر مخ په Word کي پر جلا صفحه پیل کړه</span>
+            </label>
+          </div>
+        </details>
+
         <div id="statusBox" class="status-box hidden" role="status" aria-live="polite"></div>
       </section>
 
-      <!-- Preview Section -->
       <section id="previewSection" class="card preview-card hidden" aria-live="polite">
         <div class="preview-header">
           <div>
@@ -111,7 +160,6 @@
           </div>
         </div>
 
-        <!-- Progress Bar (moved into resultSection when OCR re-run starts) -->
         <div id="progressWrap" class="progress-wrap hidden" aria-live="polite">
           <div class="progress-info">
             <span id="progressText"></span>
@@ -125,7 +173,6 @@
         <div id="previewGrid" class="preview-grid"></div>
       </section>
 
-      <!-- Extracted Text Section -->
       <section id="resultSection" class="card result-card hidden" aria-live="polite">
         <div class="preview-header">
           <div>
@@ -147,12 +194,10 @@
           placeholder="..."
         ></textarea>
 
-        <!-- OCR guidance line right after the extracted text -->
         <p class="result-hint" data-i18n="ocrNoteAfterText">
           که متن سم نه ښکاري، جلا (تورو-تورو) وي یا سره ګډوډ (mushed) وي، نو مهرباني وکړئ د OCR په مرسته یې بیا راوباسئ.
         </p>
 
-        <!-- Anchor for progress bar when re-running with OCR -->
         <div id="resultProgressAnchor"></div>
 
         <p class="result-hint" data-i18n="resultHint">
@@ -160,7 +205,6 @@
         </p>
       </section>
 
-      <!-- Features Grid -->
       <section class="features-grid">
         <article class="feature-card">
           <div class="feature-icon" aria-hidden="true">⚡</div>
@@ -180,13 +224,11 @@
       </section>
     </main>
 
-    <!-- Footer -->
     <footer class="footer">
       <p data-i18n="footerText">© ۲۰۲۶ پښتو لیک‌بدل — د پښتو ژبي لپاره جوړ سوی</p>
     </footer>
   </div>
 
-  <!-- PDF.js, Tesseract.js (OCR), & docx.js (Word Export) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>

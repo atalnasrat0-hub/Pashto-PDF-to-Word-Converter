@@ -71,8 +71,13 @@ const translations = {
     pdfError: "د دې PDF فایل په لوستلو کي ستونزه راغله. ښایي خراب یا کوډ سوی وي.",
     extractProgress: (page, total, mode) =>
       `پاڼه ${page} له ${total} څخه (${mode === "ocr" ? "OCR" : "لیکلی متن"})...`,
+    autoFallbackProgress: (page, total) =>
+      `پاڼه ${page} له ${total} څخه (ډیجیټل متن ګډوډ و، OCR ته واوښت)...`,
     ocrLoading: "د پښتو OCR انجن چمتو کیږي (لومړی ځل لږ وخت نیسي)...",
-    extractionDone: (pages, words) => `بشپړ سو — ${pages} پاڼي، شاوخوا ${words} کلمې.`,
+    extractionDone: (pages, words, ocrPages) =>
+      ocrPages > 0
+        ? `بشپړ سو — ${pages} پاڼي (${ocrPages} په OCR)، شاوخوا ${words} کلمې.`
+        : `بشپړ سو — ${pages} پاڼي، شاوخوا ${words} کلمې.`,
     extractionError: "د متن په راایستلو کي ستونزه راغله.",
     pageHeader: (num) => `--- پاڼه ${num} ---`,
   },
@@ -147,8 +152,13 @@ const translations = {
     pdfError: "Could not read this PDF. It may be corrupted or password-protected.",
     extractProgress: (page, total, mode) =>
       `Page ${page} of ${total} (${mode === "ocr" ? "OCR" : "Digital text"})...`,
+    autoFallbackProgress: (page, total) =>
+      `Page ${page} of ${total} (garbled digital text, switching to OCR)...`,
     ocrLoading: "Loading Pashto OCR engine (first run may take a moment)...",
-    extractionDone: (pages, words) => `Done — ${pages} page(s), ~${words} words.`,
+    extractionDone: (pages, words, ocrPages) =>
+      ocrPages > 0
+        ? `Done — ${pages} page(s) (${ocrPages} via OCR), ~${words} words.`
+        : `Done — ${pages} page(s), ~${words} words.`,
     extractionError: "An error occurred while extracting text.",
     pageHeader: (num) => `--- Page ${num} ---`,
   },
@@ -160,6 +170,7 @@ const MAX_PREVIEW_PAGES = 20;
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 const PRESENTATION_FORMS_RE = /[\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const PAGE_MARKER_RE = /^(?:---|===)?\s*(?:پاڼه|Page)\s+\d+\s*(?:---|===)?$/i;
+const PDF_COUNTER_NOISE_RE = /\b\d+\s*of\s*\d+\s*pages?\b/i;
 const PASHTO_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
 
 const REVERSED_LIGATURES = [
@@ -254,6 +265,25 @@ function applyPashtoStyle(text, style) {
   return text;
 }
 
+/**
+ * Detects fragmented/mushed digital PDF text (like disconnected glyph runs
+ * or reversed RTL tokens) so Auto mode can cleanly fall back to OCR.
+ */
+function isGarbledDigitalText(text) {
+  const compact = (text || "").replace(/\s+/g, "");
+  if (compact.length < 25) return true;
+
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 5) return false;
+
+  const singleCharTokens = tokens.filter((tok) => ARABIC_RE.test(tok) && tok.length === 1).length;
+  const singleCharRatio = singleCharTokens / tokens.length;
+
+  // Also check for long unspaced Arabic runs with weird internal breaks
+  const hasCounterNoise = PDF_COUNTER_NOISE_RE.test(text);
+  return singleCharRatio >= 0.24 || (hasCounterNoise && singleCharRatio >= 0.14);
+}
+
 function normalizePashtoText(text, options = {}) {
   if (!text) return "";
   const {
@@ -277,13 +307,16 @@ function normalizePashtoText(text, options = {}) {
     out = fixReversedLigatures(out);
   }
 
-  out = out.replace(/[ \t]+/g, " ");
+  out = out
+    .replace(/\b\d+\s*of\s*\d+\s*pages?\b/gi, "")
+    .replace(/[ \t]+/g, " ");
 
   if (fixPunctuation) {
     out = out
       .replace(/\?/g, "؟")
       .replace(/,(?=[\u0600-\u06FF\s])/g, "،")
       .replace(/;(?=[\u0600-\u06FF\s])/g, "؛")
+      .replace(/\.{2,}\s*۰/g, "،")
       .replace(/\s+([،؛:.!?؟»)\]])/g, "$1")
       .replace(/([«(\[])\s+/g, "$1");
   }
@@ -320,7 +353,7 @@ function groupTextItemsIntoLines(items, spaceRatio = 0.14) {
     const tx = item.transform || [1, 0, 0, 1, 0, 0];
     const x = tx[4] || 0;
     const y = tx[5] || 0;
-    const width = Math.max(0, Number(item.width) || 0);
+    const width = Math.abs(Number(item.width) || 0);
     const fontSize = Math.max(
       Math.abs(tx[0] || 0),
       Math.abs(tx[3] || 0),
@@ -379,19 +412,7 @@ function groupTextItemsIntoLines(items, spaceRatio = 0.14) {
     const itemsInLine = cluster.items;
     const hasRtl = itemsInLine.some((s) => ARABIC_RE.test(s.text));
 
-    const xIncreasing = itemsInLine.every((s, idx) => idx === 0 || s.x >= itemsInLine[idx - 1].x - 1);
-    const xDecreasing = itemsInLine.every((s, idx) => idx === 0 || s.x <= itemsInLine[idx - 1].x + 1);
-
-    let ordered = itemsInLine;
-    if (!xIncreasing && !xDecreasing) {
-      ordered = [...itemsInLine].sort((a, b) => (hasRtl ? b.x - a.x : a.x - b.x));
-    } else if (hasRtl && xIncreasing && itemsInLine.length > 1) {
-      const firstIsArabic = ARABIC_RE.test(itemsInLine[0].text);
-      const lastIsArabic = ARABIC_RE.test(itemsInLine[itemsInLine.length - 1].text);
-      if (firstIsArabic && lastIsArabic && itemsInLine[0].x < itemsInLine[itemsInLine.length - 1].x) {
-        ordered = [...itemsInLine].reverse();
-      }
-    }
+    const ordered = [...itemsInLine].sort((a, b) => (hasRtl ? b.x - a.x : a.x - b.x));
 
     let line = "";
     let prev = null;
@@ -403,8 +424,9 @@ function groupTextItemsIntoLines(items, spaceRatio = 0.14) {
         continue;
       }
 
-      const prevEnd = prev.x + prev.width;
-      const gap = hasRtl ? Math.max(0, prev.x - (cur.x + cur.width)) : Math.max(0, cur.x - prevEnd);
+      const gap = hasRtl
+        ? Math.max(0, prev.x - (cur.x + cur.width))
+        : Math.max(0, cur.x - (prev.x + prev.width));
       const baseSize = Math.max(prev.fontSize, cur.fontSize, 10);
       const spaceThreshold = Math.max(1.5, baseSize * ratio);
 
@@ -425,606 +447,4 @@ function groupTextItemsIntoLines(items, spaceRatio = 0.14) {
   }
 
   return lines.join("\n").trim();
-}
-
-function initApp() {
-  const htmlEl = document.documentElement;
-  const langToggle = document.getElementById("langToggle");
-  const langLabel = document.getElementById("langLabel");
-  const themeToggle = document.getElementById("themeToggle");
-  const themeIcon = document.getElementById("themeIcon");
-  const dropZone = document.getElementById("dropZone");
-  const selectFileBtn = document.getElementById("selectFileBtn");
-  const fileInput = document.getElementById("fileInput");
-  const statusBox = document.getElementById("statusBox");
-  const previewSection = document.getElementById("previewSection");
-  const previewMeta = document.getElementById("previewMeta");
-  const previewGrid = document.getElementById("previewGrid");
-  const extractBtn = document.getElementById("extractBtn");
-  const cancelExtractBtn = document.getElementById("cancelExtractBtn");
-  const downloadDocxBtn = document.getElementById("downloadDocxBtn");
-  const ocrRetryBtn = document.getElementById("ocrRetryBtn");
-  const clearFileBtn = document.getElementById("clearFileBtn");
-  const progressWrap = document.getElementById("progressWrap");
-  const progressText = document.getElementById("progressText");
-  const progressPercent = document.getElementById("progressPercent");
-  const progressFill = document.getElementById("progressFill");
-  const resultSection = document.getElementById("resultSection");
-  const resultProgressAnchor = document.getElementById("resultProgressAnchor");
-  const resultMeta = document.getElementById("resultMeta");
-  const extractedText = document.getElementById("extractedText");
-  const copyTextBtn = document.getElementById("copyTextBtn");
-
-  // Advanced setting controls
-  const pdfSpaceRatio = document.getElementById("pdfSpaceRatio");
-  const digitsMode = document.getElementById("digitsMode");
-  const writingStyle = document.getElementById("writingStyle");
-  const optJoinLines = document.getElementById("optJoinLines");
-  const optFixLigatures = document.getElementById("optFixLigatures");
-  const optFixPunctuation = document.getElementById("optFixPunctuation");
-  const optFixMinistryGlyphs = document.getElementById("optFixMinistryGlyphs");
-  const optPageBreak = document.getElementById("optPageBreak");
-
-  if (!langToggle || !themeToggle || !dropZone || !fileInput) return;
-
-  let currentLang = readStorage("lekbadal_lang", "ps");
-  if (!translations[currentLang]) currentLang = "ps";
-
-  let currentTheme = readStorage("lekbadal_theme", "light");
-  if (currentTheme !== "light" && currentTheme !== "dark") currentTheme = "light";
-
-  let currentPdfDoc = null;
-  let currentFileName = "";
-  let renderToken = 0;
-  let isExtracting = false;
-  let cancelRequested = false;
-  let ocrWorker = null;
-
-  if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_URL;
-  }
-
-  function getNormalizeOptions(allowJoinLines = true) {
-    return {
-      digitsMode: digitsMode ? digitsMode.value : "none",
-      style: writingStyle ? writingStyle.value : "none",
-      fixMinistryGlyphs: Boolean(optFixMinistryGlyphs && optFixMinistryGlyphs.checked),
-      fixLigatures: Boolean(!optFixLigatures || optFixLigatures.checked),
-      fixPunctuation: Boolean(!optFixPunctuation || optFixPunctuation.checked),
-      joinLines: allowJoinLines && Boolean(optJoinLines && optJoinLines.checked),
-    };
-  }
-
-  function getSelectedMode() {
-    const selected = document.querySelector('input[name="pdfMode"]:checked');
-    return selected ? selected.value : "auto";
-  }
-
-  function setSelectedMode(mode) {
-    const radio = document.querySelector(`input[name="pdfMode"][value="${mode}"]`);
-    if (radio) radio.checked = true;
-  }
-
-  function moveProgressTo(target) {
-    if (!progressWrap || !target) return;
-    if (target === "result" && resultProgressAnchor) {
-      resultProgressAnchor.appendChild(progressWrap);
-    } else if (target === "preview" && previewGrid && previewSection) {
-      previewSection.insertBefore(progressWrap, previewGrid);
-    }
-  }
-
-  function applyLanguage(lang) {
-    currentLang = translations[lang] ? lang : "ps";
-    const t = translations[currentLang];
-
-    htmlEl.setAttribute("lang", currentLang);
-    htmlEl.setAttribute("dir", currentLang === "ps" ? "rtl" : "ltr");
-    document.title = t.pageTitle;
-    if (langLabel) langLabel.textContent = t.langButton;
-
-    document.querySelectorAll("[data-i18n]").forEach((el) => {
-      const key = el.getAttribute("data-i18n");
-      if (Object.prototype.hasOwnProperty.call(t, key) && typeof t[key] === "string") {
-        el.textContent = t[key];
-      }
-    });
-
-    if (extractBtn && isExtracting) {
-      extractBtn.textContent = t.extractingBtn;
-    }
-
-    if (currentPdfDoc && previewMeta) {
-      previewMeta.textContent = t.pdfLoaded(
-        currentFileName,
-        currentPdfDoc.numPages,
-        MAX_PREVIEW_PAGES
-      );
-    }
-
-    previewGrid?.querySelectorAll(".preview-page-label").forEach((el) => {
-      const pageNum = Number(el.dataset.page);
-      if (pageNum) el.textContent = t.pageLabel(pageNum);
-    });
-
-    writeStorage("lekbadal_lang", currentLang);
-  }
-
-  function applyTheme(theme) {
-    currentTheme = theme === "dark" ? "dark" : "light";
-    htmlEl.setAttribute("data-theme", currentTheme);
-    if (themeIcon) {
-      themeIcon.textContent = currentTheme === "dark" ? "☀️" : "🌙";
-    }
-    writeStorage("lekbadal_theme", currentTheme);
-  }
-
-  function showStatus(message, isError = false) {
-    if (!statusBox) return;
-    statusBox.textContent = message;
-    statusBox.classList.toggle("error", isError);
-    statusBox.classList.remove("hidden");
-  }
-
-  function setProgress(percent, text) {
-    const safePct = Math.max(0, Math.min(100, Math.round(percent)));
-    progressWrap?.classList.remove("hidden");
-    if (progressFill) progressFill.style.width = `${safePct}%`;
-    if (progressPercent) progressPercent.textContent = `${safePct}%`;
-    if (progressText && text) progressText.textContent = text;
-  }
-
-  function hideProgress() {
-    progressWrap?.classList.add("hidden");
-    if (progressFill) progressFill.style.width = "0%";
-    if (progressPercent) progressPercent.textContent = "0%";
-    if (progressText) progressText.textContent = "";
-    moveProgressTo("preview");
-  }
-
-  async function terminateOcrWorker() {
-    if (!ocrWorker) return;
-    const worker = ocrWorker;
-    ocrWorker = null;
-    try {
-      await worker.terminate();
-    } catch {
-      // Ignore cleanup failures
-    }
-  }
-
-  function resetAll() {
-    renderToken += 1;
-    currentPdfDoc = null;
-    currentFileName = "";
-    isExtracting = false;
-    cancelRequested = false;
-    terminateOcrWorker();
-    if (extractBtn) {
-      extractBtn.disabled = false;
-      extractBtn.textContent = translations[currentLang].extractBtn;
-    }
-    cancelExtractBtn?.classList.add("hidden");
-    if (ocrRetryBtn) ocrRetryBtn.disabled = false;
-    if (downloadDocxBtn) downloadDocxBtn.disabled = false;
-    if (previewGrid) previewGrid.innerHTML = "";
-    if (previewMeta) previewMeta.textContent = "";
-    if (previewSection) previewSection.classList.add("hidden");
-    if (resultSection) resultSection.classList.add("hidden");
-    if (extractedText) extractedText.value = "";
-    if (resultMeta) resultMeta.textContent = "";
-    if (statusBox) statusBox.classList.add("hidden");
-    hideProgress();
-  }
-
-  async function renderPreviews(pdfDoc, token) {
-    const t = translations[currentLang];
-    if (!previewGrid || !previewSection) return;
-
-    previewGrid.innerHTML = "";
-    previewSection.classList.remove("hidden");
-
-    const pagesToRender = Math.min(pdfDoc.numPages, MAX_PREVIEW_PAGES);
-
-    for (let pageNum = 1; pageNum <= pagesToRender; pageNum += 1) {
-      if (token !== renderToken) return;
-
-      const page = await pdfDoc.getPage(pageNum);
-      const viewport = page.getViewport({ scale: 0.45 });
-
-      const item = document.createElement("div");
-      item.className = "preview-item";
-
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d");
-      canvas.width = Math.ceil(viewport.width);
-      canvas.height = Math.ceil(viewport.height);
-
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      if (token !== renderToken) return;
-
-      const label = document.createElement("span");
-      label.className = "preview-page-label";
-      label.dataset.page = String(pageNum);
-      label.textContent = t.pageLabel(pageNum);
-
-      item.appendChild(canvas);
-      item.appendChild(label);
-      previewGrid.appendChild(item);
-    }
-  }
-
-  async function getOcrWorker() {
-    if (ocrWorker) return ocrWorker;
-    if (!window.Tesseract || typeof window.Tesseract.createWorker !== "function") {
-      throw new Error("OCR_MISSING");
-    }
-    setProgress(5, translations[currentLang].ocrLoading);
-    ocrWorker = await window.Tesseract.createWorker("pus");
-    return ocrWorker;
-  }
-
-  async function runOcrOnPage(page) {
-    const worker = await getOcrWorker();
-    const viewport = page.getViewport({ scale: 2.5 });
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    canvas.width = Math.ceil(viewport.width);
-    canvas.height = Math.ceil(viewport.height);
-
-    await page.render({ canvasContext: ctx, viewport }).promise;
-    if (cancelRequested) return "";
-    const { data } = await worker.recognize(canvas);
-    return normalizePashtoText(data && data.text ? data.text : "", getNormalizeOptions(false));
-  }
-
-  async function extractAllText(overrideMode = null, isOcrRetry = false) {
-    if (!currentPdfDoc || isExtracting) return;
-
-    const t = translations[currentLang];
-    const mode = overrideMode || getSelectedMode();
-    const totalPages = currentPdfDoc.numPages;
-    const token = renderToken;
-    const spaceRatio = pdfSpaceRatio ? parseFloat(pdfSpaceRatio.value) : 0.14;
-
-    moveProgressTo(isOcrRetry ? "result" : "preview");
-
-    isExtracting = true;
-    cancelRequested = false;
-    if (extractBtn) {
-      extractBtn.disabled = true;
-      extractBtn.textContent = t.extractingBtn;
-    }
-    cancelExtractBtn?.classList.remove("hidden");
-    if (ocrRetryBtn) ocrRetryBtn.disabled = true;
-    if (downloadDocxBtn) downloadDocxBtn.disabled = true;
-    statusBox?.classList.add("hidden");
-
-    const outputParts = [];
-
-    try {
-      for (let pageNum = 1; pageNum <= totalPages; pageNum += 1) {
-        if (token !== renderToken || cancelRequested) break;
-
-        const page = await currentPdfDoc.getPage(pageNum);
-        let pageText = "";
-        let usedMode = mode;
-
-        if (mode === "text" || mode === "auto") {
-          setProgress(
-            ((pageNum - 1) / totalPages) * 100,
-            t.extractProgress(pageNum, totalPages, "text")
-          );
-          const content = await page.getTextContent();
-          const rawPage = groupTextItemsIntoLines(content.items, spaceRatio);
-          pageText = normalizePashtoText(rawPage, getNormalizeOptions(true));
-          usedMode = "text";
-        }
-
-        if (
-          !cancelRequested &&
-          (mode === "ocr" || (mode === "auto" && pageText.replace(/\s+/g, "").length < 15))
-        ) {
-          setProgress(
-            ((pageNum - 1) / totalPages) * 100,
-            t.extractProgress(pageNum, totalPages, "ocr")
-          );
-          pageText = await runOcrOnPage(page);
-          usedMode = "ocr";
-        }
-
-        if (cancelRequested) break;
-
-        outputParts.push(`${t.pageHeader(pageNum)}\n${pageText}`);
-        setProgress(
-          (pageNum / totalPages) * 100,
-          t.extractProgress(pageNum, totalPages, usedMode)
-        );
-      }
-
-      if (cancelRequested) {
-        showStatus(t.extractCancelled, false);
-        hideProgress();
-        return;
-      }
-
-      const fullText = outputParts.join("\n\n").trim();
-      const wordCount = fullText ? fullText.split(/\s+/).length : 0;
-
-      if (extractedText) extractedText.value = fullText;
-      if (resultMeta) resultMeta.textContent = t.extractionDone(totalPages, wordCount);
-      resultSection?.classList.remove("hidden");
-
-      if (!isOcrRetry) {
-        resultSection?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    } catch (err) {
-      if (cancelRequested) {
-        showStatus(t.extractCancelled, false);
-        hideProgress();
-      } else if (err && err.message === "OCR_MISSING") {
-        showStatus(t.ocrLibMissing, true);
-        hideProgress();
-      } else {
-        showStatus(t.extractionError, true);
-        hideProgress();
-      }
-    } finally {
-      if (token === renderToken) {
-        isExtracting = false;
-        cancelRequested = false;
-        if (extractBtn) {
-          extractBtn.disabled = false;
-          extractBtn.textContent = t.extractBtn;
-        }
-        cancelExtractBtn?.classList.add("hidden");
-        if (ocrRetryBtn) ocrRetryBtn.disabled = false;
-        if (downloadDocxBtn) downloadDocxBtn.disabled = false;
-      }
-    }
-  }
-
-  async function downloadDocx() {
-    const t = translations[currentLang];
-    const rawText = normalizePashtoText(
-      extractedText ? extractedText.value : "",
-      { ...getNormalizeOptions(false) }
-    );
-
-    if (!rawText) {
-      showStatus(t.emptyTextError, true);
-      return;
-    }
-
-    const docxLib = window.docx;
-    if (!docxLib || !docxLib.Document || !docxLib.Packer || !docxLib.Paragraph) {
-      showStatus(t.docxLibMissing, true);
-      return;
-    }
-
-    if (downloadDocxBtn) downloadDocxBtn.disabled = true;
-
-    try {
-      const { Document, Packer, Paragraph, TextRun, AlignmentType, PageBreak } = docxLib;
-      const lines = rawText.split(/\r?\n/);
-      const paragraphs = [];
-      const addPageBreaks = Boolean(!optPageBreak || optPageBreak.checked);
-      let seenFirstPage = false;
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-
-        const isPageMarker = PAGE_MARKER_RE.test(trimmed);
-        if (isPageMarker) {
-          if (seenFirstPage && addPageBreaks) {
-            paragraphs.push(
-              new Paragraph({
-                children: [new PageBreak()],
-              })
-            );
-          }
-          seenFirstPage = true;
-
-          paragraphs.push(
-            new Paragraph({
-              bidirectional: true,
-              alignment: AlignmentType.RIGHT,
-              spacing: { before: 120, after: 180 },
-              children: [
-                new TextRun({
-                  text: trimmed,
-                  bold: true,
-                  size: 24,
-                  font: "Noto Naskh Arabic",
-                  color: "0D7A65",
-                }),
-              ],
-            })
-          );
-          continue;
-        }
-
-        const isRtlLine = ARABIC_RE.test(trimmed);
-        paragraphs.push(
-          new Paragraph({
-            bidirectional: isRtlLine,
-            alignment: isRtlLine ? AlignmentType.RIGHT : AlignmentType.LEFT,
-            spacing: { after: 140, line: 300 },
-            children: [
-              new TextRun({
-                text: trimmed,
-                size: 26,
-                font: "Noto Naskh Arabic",
-              }),
-            ],
-          })
-        );
-      }
-
-      if (!paragraphs.length) {
-        paragraphs.push(
-          new Paragraph({
-            bidirectional: true,
-            alignment: AlignmentType.RIGHT,
-            children: [new TextRun({ text: rawText, font: "Noto Naskh Arabic" })],
-          })
-        );
-      }
-
-      const doc = new Document({
-        sections: [
-          {
-            properties: {},
-            children: paragraphs,
-          },
-        ],
-      });
-
-      const blob = await Packer.toBlob(doc);
-      const outName = buildSafeDocxFileName(currentFileName);
-      const url = URL.createObjectURL(blob);
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = outName;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showStatus(t.docxDone(outName), false);
-    } catch {
-      showStatus(t.docxError, true);
-    } finally {
-      if (downloadDocxBtn) downloadDocxBtn.disabled = false;
-    }
-  }
-
-  async function handleFile(file) {
-    const t = translations[currentLang];
-    if (!file) return;
-
-    const isPdf =
-      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-
-    if (!isPdf) {
-      resetAll();
-      showStatus(t.invalidFile, true);
-      return;
-    }
-
-    if (!window.pdfjsLib || typeof window.pdfjsLib.getDocument !== "function") {
-      showStatus(t.pdfLibMissing, true);
-      return;
-    }
-
-    resetAll();
-    const token = renderToken;
-    const sizeMB = (file.size / (1024 * 1024)).toFixed(2);
-    showStatus(t.loadingPdf(file.name, sizeMB), false);
-
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer });
-      const pdfDoc = await loadingTask.promise;
-
-      if (token !== renderToken) return;
-
-      currentPdfDoc = pdfDoc;
-      currentFileName = file.name;
-
-      if (previewMeta) {
-        previewMeta.textContent = t.pdfLoaded(file.name, pdfDoc.numPages, MAX_PREVIEW_PAGES);
-      }
-      statusBox?.classList.add("hidden");
-
-      await renderPreviews(pdfDoc, token);
-    } catch {
-      if (token !== renderToken) return;
-      resetAll();
-      showStatus(t.pdfError, true);
-    }
-  }
-
-  langToggle.addEventListener("click", () => {
-    applyLanguage(currentLang === "ps" ? "en" : "ps");
-  });
-
-  themeToggle.addEventListener("click", () => {
-    applyTheme(currentTheme === "light" ? "dark" : "light");
-  });
-
-  extractBtn?.addEventListener("click", () => extractAllText(null, false));
-  cancelExtractBtn?.addEventListener("click", async () => {
-    cancelRequested = true;
-    await terminateOcrWorker();
-  });
-  downloadDocxBtn?.addEventListener("click", downloadDocx);
-  ocrRetryBtn?.addEventListener("click", () => {
-    setSelectedMode("ocr");
-    extractAllText("ocr", true);
-  });
-  clearFileBtn?.addEventListener("click", resetAll);
-
-  copyTextBtn?.addEventListener("click", async () => {
-    if (!extractedText || !extractedText.value) return;
-    try {
-      await navigator.clipboard.writeText(extractedText.value);
-      copyTextBtn.textContent = translations[currentLang].copiedText;
-      setTimeout(() => {
-        copyTextBtn.textContent = translations[currentLang].copyText;
-      }, 1600);
-    } catch {
-      extractedText.select();
-    }
-  });
-
-  selectFileBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    fileInput.click();
-  });
-
-  dropZone.addEventListener("click", () => fileInput.click());
-
-  dropZone.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      fileInput.click();
-    }
-  });
-
-  fileInput.addEventListener("change", (e) => {
-    const file = e.target.files && e.target.files[0];
-    handleFile(file);
-    e.target.value = "";
-  });
-
-  ["dragenter", "dragover"].forEach((eventName) => {
-    dropZone.addEventListener(eventName, (e) => {
-      e.preventDefault();
-      dropZone.classList.add("drag-over");
-    });
-  });
-
-  ["dragleave", "drop"].forEach((eventName) => {
-    dropZone.addEventListener(eventName, (e) => {
-      e.preventDefault();
-      dropZone.classList.remove("drag-over");
-    });
-  });
-
-  dropZone.addEventListener("drop", (e) => {
-    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    handleFile(file);
-  });
-
-  applyTheme(currentTheme);
-  applyLanguage(currentLang);
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initApp);
-} else {
-  initApp();
 }

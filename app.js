@@ -124,6 +124,16 @@ const MAX_PREVIEW_PAGES = 20;
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 const PRESENTATION_FORMS_RE = /[\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const PAGE_MARKER_RE = /^(?:---|===)?\s*(?:پاڼه|Page)\s+\d+\s*(?:---|===)?$/i;
+const PASHTO_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
+
+// Optional legacy glyph fixes (ported conceptually from PLDA Megasoft/ministry notes).
+// Keep disabled by default for digital PDFs so valid numbers stay intact.
+const LEGACY_GLYPH_MAP = new Map([
+  ["\u0643", "ک"],
+  ["\u0649", "ی"],
+  ["\u06CC", "ی"],
+  ["\u06A9", "ک"],
+]);
 
 function readStorage(key, fallback) {
   try {
@@ -147,16 +157,65 @@ function unshapeArabicForms(str) {
   return str.replace(PRESENTATION_FORMS_RE, (ch) => ch.normalize("NFKC"));
 }
 
-function normalizePashtoText(text) {
+function toPashtoDigits(str) {
+  return str.replace(/[0-9\u0660-\u0669]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    const idx = code <= 57 ? code - 48 : code - 0x0660;
+    return PASHTO_DIGITS[idx] ?? ch;
+  });
+}
+
+function applyLegacyPashtoGlyphs(text, enableMinistryDigits = false) {
+  let out = text.replace(/[\u0643\u0649\u06CC\u06A9]/g, (ch) => LEGACY_GLYPH_MAP.get(ch) || ch);
+  if (enableMinistryDigits) {
+    // Only apply inside Arabic-script runs to avoid breaking URLs or Latin tokens.
+    out = out.replace(
+      /([\u0600-\u06FF])([345678])(?=[\u0600-\u06FF\s،؛:.!?؟»)\]]|$)/g,
+      (_, before, digit) => {
+        const map = { "3": "ې", "4": "ې", "5": "ې", "6": "ډ", "7": "ړ", "8": "ږ" };
+        return `${before}${map[digit] || digit}`;
+      }
+    );
+  }
+  return out;
+}
+
+function normalizePashtoText(text, options = {}) {
   if (!text) return "";
-  return unshapeArabicForms(text)
+  const {
+    digitsMode = "none",
+    fixLegacyGlyphs = false,
+    joinBrokenLines = false,
+  } = options;
+
+  let out = unshapeArabicForms(text)
     .normalize("NFC")
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "")
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, "");
+
+  if (fixLegacyGlyphs) {
+    out = applyLegacyPashtoGlyphs(out, true);
+  }
+
+  out = out
     .replace(/[ \t]+/g, " ")
     .replace(/\s+([،؛:.!?؟»])/g, "$1")
-    .replace(/([«])\s+/g, "$1")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/([«])\s+/g, "$1");
+
+  if (joinBrokenLines) {
+    out = out.replace(/([^\n.!?:؟»])\n(?!--- |Page )([^\n])/g, "$1 $2");
+  }
+
+  if (digitsMode === "pashto") {
+    out = toPashtoDigits(out);
+  } else if (digitsMode === "western") {
+    out = out.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      const base = code >= 0x06F0 ? 0x06F0 : 0x0660;
+      return String(code - base);
+    });
+  }
+
+  return out.replace(/\n{3,}/g, "\n\n").trim();
 }
 
 function buildSafeDocxFileName(fileName) {
@@ -510,7 +569,7 @@ function initApp() {
 
   async function runOcrOnPage(page) {
     const worker = await getOcrWorker();
-    const viewport = page.getViewport({ scale: 2.0 });
+    const viewport = page.getViewport({ scale: 2.5 });
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     canvas.width = Math.ceil(viewport.width);
@@ -519,7 +578,9 @@ function initApp() {
     await page.render({ canvasContext: ctx, viewport }).promise;
     if (cancelRequested) return "";
     const { data } = await worker.recognize(canvas);
-    return normalizePashtoText(data && data.text ? data.text : "");
+    return normalizePashtoText(data && data.text ? data.text : "", {
+      digitsMode: "pashto",
+    });
   }
 
   async function extractAllText(overrideMode = null, isOcrRetry = false) {
@@ -563,7 +624,10 @@ function initApp() {
           usedMode = "text";
         }
 
-        if (!cancelRequested && (mode === "ocr" || (mode === "auto" && pageText.replace(/\s+/g, "").length < 15))) {
+        if (
+          !cancelRequested &&
+          (mode === "ocr" || (mode === "auto" && pageText.replace(/\s+/g, "").length < 15))
+        ) {
           setProgress(
             ((pageNum - 1) / totalPages) * 100,
             t.extractProgress(pageNum, totalPages, "ocr")
@@ -587,7 +651,9 @@ function initApp() {
         return;
       }
 
-      const fullText = normalizePashtoText(outputParts.join("\n\n"));
+      const fullText = normalizePashtoText(outputParts.join("\n\n"), {
+        joinBrokenLines: mode !== "ocr",
+      });
       const wordCount = fullText ? fullText.split(/\s+/).length : 0;
 
       if (extractedText) extractedText.value = fullText;

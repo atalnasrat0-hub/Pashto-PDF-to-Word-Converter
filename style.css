@@ -1,4 +1,3 @@
-/* ===== Color Palette (Emerald Teal + Warm Gold) ===== */
 :root {
   --bg: #f4f7f6;
   --surface: #ffffff;
@@ -30,7 +29,6 @@
   --shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
 }
 
-/* ===== Reset & Base ===== */
 *,
 *::before,
 *::after {
@@ -67,7 +65,6 @@ html[lang="en"] body {
   flex-direction: column;
 }
 
-/* ===== Header ===== */
 .header {
   display: flex;
   align-items: center;
@@ -146,7 +143,6 @@ html[lang="en"] body {
   font-size: 1.1rem;
 }
 
-/* ===== Hero ===== */
 .main-content {
   flex: 1;
   padding: 2rem 0;
@@ -154,7 +150,7 @@ html[lang="en"] body {
 
 .hero {
   text-align: center;
-  max-width: 700px;
+  max-width: 720px;
   margin: 0 auto 2rem;
 }
 
@@ -181,7 +177,6 @@ html[lang="en"] body {
   color: var(--text-muted);
 }
 
-/* ===== Upload Card ===== */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -197,7 +192,7 @@ html[lang="en"] body {
   padding: 2.75rem 1.5rem;
   text-align: center;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .drop-zone:hover,
@@ -251,7 +246,6 @@ html[lang="en"] body {
   cursor: not-allowed;
 }
 
-/* ===== Mode Selector ===== */
 .options-bar {
   margin-top: 1.25rem;
   display: flex;
@@ -298,7 +292,67 @@ html[lang="en"] body {
   color: #ffffff;
 }
 
-/* ===== Status Box ===== */
+/* Advanced Settings Panel */
+.advanced-panel {
+  margin-top: 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  padding: 0.75rem 1rem;
+}
+
+.advanced-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--primary);
+  user-select: none;
+}
+
+.advanced-grid {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.adv-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.adv-field select {
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+}
+
+.adv-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.adv-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+
 .status-box {
   margin-top: 1.15rem;
   padding: 0.85rem 1rem;
@@ -319,7 +373,6 @@ html[lang="en"] body {
   display: none;
 }
 
-/* ===== PDF Preview Section ===== */
 .preview-card,
 .result-card {
   margin-top: 1.5rem;
@@ -384,7 +437,6 @@ html[lang="en"] body {
   font-weight: 600;
 }
 
-/* ===== Progress Bar ===== */
 .progress-wrap {
   margin-bottom: 1.1rem;
   padding: 0.85rem 1rem;
@@ -421,7 +473,6 @@ html[lang="en"] body {
   transition: width 0.25s ease;
 }
 
-/* ===== Extracted Text Area ===== */
 .extracted-textarea {
   width: 100%;
   min-height: 260px;
@@ -448,7 +499,6 @@ html[lang="en"] body {
   color: var(--text-muted);
 }
 
-/* ===== Features Grid ===== */
 .features-grid {
   margin-top: 2rem;
   display: grid;
@@ -484,7 +534,6 @@ html[lang="en"] body {
   color: var(--text-muted);
 }
 
-/* ===== Footer ===== */
 .footer {
   margin-top: auto;
   padding-top: 1.5rem;
@@ -494,7 +543,6 @@ html[lang="en"] body {
   color: var(--text-muted);
 }
 
-/* ===== Responsive ===== */
 @media (max-width: 768px) {
   .features-grid {
     grid-template-columns: 1fr;

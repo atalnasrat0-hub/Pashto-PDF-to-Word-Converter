@@ -40,7 +40,7 @@ async function extractAllText(overrideMode = null, isOcrRetry = false) {
           const rawPage = groupTextItemsIntoLines(content.items, spaceRatio);
           const normalizedDigital = normalizePashtoText(rawPage, getNormalizeOptions(true));
 
-          if (mode === "auto" && isGarbledDigitalText(normalizedDigital)) {
+          if (isGarbledDigitalText(normalizedDigital)) {
             setProgress(
               ((pageNum - 1) / totalPages) * 100,
               t.autoFallbackProgress(pageNum, totalPages)

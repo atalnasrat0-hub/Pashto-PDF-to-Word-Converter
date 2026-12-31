@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ps" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>پښتو لیک‌بدل — PDF څخه Word ته</title>
+
+  <!-- Pashto-friendly & clean Latin fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="8" y1="13" x2="16" y2="13"></line>
+            <line x1="8" y1="17" x2="13" y2="17"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-name">پښتو لیک‌بدل</h1>
+          <p class="brand-tagline" data-i18n="tagline">د PDF فایلونه په آسانه توګه Word ته واړوئ</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <!-- Language Switcher (Kandahari Pashto / English) -->
+        <button id="langToggle" class="control-btn" type="button" aria-label="Switch language">
+          <span class="control-icon" aria-hidden="true">🌐</span>
+          <span id="langLabel">English</span>
+        </button>
+
+        <!-- Light / Dark Theme Toggle -->
+        <button id="themeToggle" class="control-btn icon-only" type="button" aria-label="Toggle theme">
+          <span id="themeIcon" aria-hidden="true">🌙</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <section class="hero">
+        <span class="badge" data-i18n="privacyBadge">🔒 ستاسو فایلونه په بشپړه توګه خوندي دي — هیڅ شی سرور ته نه ځي</span>
+        <h2 class="hero-title" data-i18n="heroTitle">هر ډول پښتو PDF په Word (.docx) بدل کړئ</h2>
+        <p class="hero-subtitle" data-i18n="heroSubtitle">
+          که ستاسو فایل د لیکلو وړ وي یا سکن سوی (عکس)، زموږ وسیله یې په سمه پښتو املا او له ښي خوا څخه چپ خوا ته درته اړوي.
+        </p>
+      </section>
+
+      <!-- Upload Card -->
+      <section class="card upload-card">
+        <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-describedby="dropHint">
+          <div class="drop-icon" aria-hidden="true">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+          </div>
+          <h3 class="drop-title" data-i18n="dropTitle">خپل PDF فایل دلته راکش کړئ یا کلیک وکړئ</h3>
+          <p id="dropHint" class="drop-hint" data-i18n="dropHint">د ډیجیټل او سکن سویو دواړو PDF فایلونو ملاتړ کوي</p>
+          <button id="selectFileBtn" class="primary-btn" type="button" data-i18n="selectFile">د فایل انتخاب</button>
+          <input id="fileInput" type="file" accept="application/pdf,.pdf" hidden />
+        </div>
+
+        <!-- Mode Selector (Auto / Digital / OCR) -->
+        <div class="options-bar">
+          <span class="options-label" data-i18n="modeLabel">د لوستلو طریقه:</span>
+          <div class="mode-pills" role="radiogroup" aria-label="PDF extraction mode">
+            <label class="mode-pill">
+              <input type="radio" name="pdfMode" value="auto" checked />
+              <span data-i18n="modeAuto">په خپله (Auto)</span>
+            </label>
+            <label class="mode-pill">
+              <input type="radio" name="pdfMode" value="text" />
+              <span data-i18n="modeText">لیکلی PDF</span>
+            </label>
+            <label class="mode-pill">
+              <input type="radio" name="pdfMode" value="ocr" />
+              <span data-i18n="modeOcr">سکن سوی (OCR)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Status Box -->
+        <div id="statusBox" class="status-box hidden" role="status" aria-live="polite"></div>
+      </section>
+
+      <!-- Preview Section -->
+      <section id="previewSection" class="card preview-card hidden" aria-live="polite">
+        <div class="preview-header">
+          <div>
+            <h2 id="previewTitle" class="preview-title" data-i18n="previewTitle">د PDF پاڼي</h2>
+            <p id="previewMeta" class="preview-meta"></p>
+          </div>
+          <div class="preview-actions">
+            <button id="extractBtn" class="primary-btn" type="button" data-i18n="extractBtn">متن راوباسه</button>
+            <button id="cancelExtractBtn" class="control-btn hidden" type="button" data-i18n="cancelExtract">لغوه کول</button>
+            <button id="clearFileBtn" class="control-btn" type="button" data-i18n="clearFile">پاکول</button>
+          </div>
+        </div>
+
+        <!-- Progress Bar (moved into resultSection when OCR re-run starts) -->
+        <div id="progressWrap" class="progress-wrap hidden" aria-live="polite">
+          <div class="progress-info">
+            <span id="progressText"></span>
+            <span id="progressPercent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="previewGrid" class="preview-grid"></div>
+      </section>
+
+      <!-- Extracted Text Section -->
+      <section id="resultSection" class="card result-card hidden" aria-live="polite">
+        <div class="preview-header">
+          <div>
+            <h2 class="preview-title" data-i18n="resultTitle">راایستل سوی متن</h2>
+            <p id="resultMeta" class="preview-meta"></p>
+          </div>
+          <div class="preview-actions">
+            <button id="downloadDocxBtn" class="primary-btn" type="button" data-i18n="downloadDocx">Word (.docx) ښکته کړئ</button>
+            <button id="ocrRetryBtn" class="control-btn" type="button" data-i18n="ocrRetryBtn">بیا د OCR په مرسته راوباسه</button>
+            <button id="copyTextBtn" class="control-btn" type="button" data-i18n="copyText">کاپي کول</button>
+          </div>
+        </div>
+
+        <textarea
+          id="extractedText"
+          class="extracted-textarea"
+          dir="rtl"
+          rows="12"
+          placeholder="..."
+        ></textarea>
+
+        <!-- OCR guidance line right after the extracted text -->
+        <p class="result-hint" data-i18n="ocrNoteAfterText">
+          که متن سم نه ښکاري، جلا (تورو-تورو) وي یا سره ګډوډ (mushed) وي، نو مهرباني وکړئ د OCR په مرسته یې بیا راوباسئ.
+        </p>
+
+        <!-- Anchor for progress bar when re-running with OCR -->
+        <div id="resultProgressAnchor"></div>
+
+        <p class="result-hint" data-i18n="resultHint">
+          تاسو کولای سئ دلته متن سم کړئ او بیا د Word (.docx) فایل په توګه ښکته کړئ.
+        </p>
+      </section>
+
+      <!-- Features Grid -->
+      <section class="features-grid">
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">⚡</div>
+          <h3 data-i18n="feat1Title">چټک او وړیا</h3>
+          <p data-i18n="feat1Desc">ټول کار ستاسو په براوزر کي ترسره کیږي، هیڅ حساب یا پیسو ته اړتیا نسته.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">🔍</div>
+          <h3 data-i18n="feat2Title">د سکن سویو فایلونو OCR</h3>
+          <p data-i18n="feat2Desc">ان هغه پښتو کتابونه چي د عکس په بڼه دي، په متن بدلوي.</p>
+        </article>
+        <article class="feature-card">
+          <div class="feature-icon" aria-hidden="true">📱</div>
+          <h3 data-i18n="feat3Title">پر هر موبایل او کمپیوټر</h3>
+          <p data-i18n="feat3Desc">په آیفون، انډرایډ، ټابلیټ او کمپیوټر کي په پوره اسانتیا کار کوي.</p>
+        </article>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p data-i18n="footerText">© ۲۰۲۶ پښتو لیک‌بدل — د پښتو ژبي لپاره جوړ سوی</p>
+    </footer>
+  </div>
+
+  <!-- PDF.js, Tesseract.js (OCR), & docx.js (Word Export) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
